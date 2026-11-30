@@ -45,7 +45,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Les règles et les robots tournent aussi dans le navigateur (mode hors-ligne contre les robots)
 app.get('/lib/game.js', (_req, res) => res.sendFile(path.join(__dirname, 'game.js')));
 app.get('/lib/bot.js', (_req, res) => res.sendFile(path.join(__dirname, 'bot.js')));
-app.get('/health', (_req, res) => res.send('ok'));
+// Lisible depuis la page d'attente hébergée sur GitHub Pages (site/index.html)
+app.get('/health', (_req, res) => res.set('Access-Control-Allow-Origin', '*').send('ok'));
 
 // ---------- Statistiques en direct ----------
 // Uniquement des chiffres : ni noms, ni codes de partie.

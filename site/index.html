@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1d1d1b" />
+  <title>CheckGames — le jeu de cartes du Cameroun</title>
+  <meta name="description" content="Le jeu de cartes du Cameroun, chacun sur son téléphone." />
+  <link rel="icon" href="icon-192.png" type="image/png" />
+  <!--
+    Page d'attente hébergée sur GitHub Pages (toujours éveillée).
+    Le serveur Render gratuit s'endort : au premier passage, Render afficherait sa propre page
+    de réveil avec ses logs. Ici on attend que /health réponde « ok », puis on part sur le jeu
+    en gardant ?c=CODE (lien d'invitation).
+  -->
+  <style>
+    :root { --bg: #1d1d1b; --s1: #2c2c2a; --line: #4a4a46; --text: #f1efe8; --muted: #b4b2a9; --accent: #7f77dd; --red: #e24b4a; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 16px; text-align: center; }
+    .fan { position: relative; width: 170px; height: 130px; margin-bottom: 6px; }
+    .c { position: absolute; left: 50%; bottom: 0; width: 70px; height: 100px; margin-left: -35px; border-radius: 9px; background: #fff; color: #222;
+         box-shadow: 0 6px 18px rgba(0,0,0,.45); transform-origin: 50% 120%; display: flex; align-items: flex-start; justify-content: flex-start;
+         padding: 6px 8px; font-weight: 700; font-size: 20px; line-height: 1; animation: deal 2.4s ease-in-out infinite; }
+    .c span { display: block; font-size: 18px; }
+    .c.r { color: #c62828; }
+    .c:nth-child(1) { --a: -24deg; animation-delay: 0s; }
+    .c:nth-child(2) { --a: -8deg;  animation-delay: .12s; }
+    .c:nth-child(3) { --a: 8deg;   animation-delay: .24s; }
+    .c:nth-child(4) { --a: 24deg;  animation-delay: .36s; }
+    @keyframes deal { 0%, 100% { transform: rotate(0deg); } 35%, 70% { transform: rotate(var(--a)); } }
+    h1 { font-size: 32px; margin: 0; letter-spacing: .5px; }
+    .msg { color: var(--muted); margin: 0; min-height: 1.4em; max-width: 340px; transition: opacity .3s; }
+    .bar { width: min(280px, 80vw); height: 6px; border-radius: 6px; background: var(--s1); overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 6px; transition: width .8s ease-out; }
+    .small { font-size: 13px; color: var(--muted); margin: 0; }
+    .retry { display: none; margin-top: 6px; font: inherit; font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: 12px; padding: 12px 20px; cursor: pointer; }
+    .retry.show { display: inline-block; }
+    @media (prefers-reduced-motion: reduce) { .c { animation: none; transform: rotate(var(--a)); } }
+  </style>
+</head>
+<body>
+  <main role="status" aria-live="polite">
+    <div class="fan" aria-hidden="true">
+      <div class="c r">7<span>♥</span></div>
+      <div class="c">J<span>♣</span></div>
+      <div class="c r">A<span>♦</span></div>
+      <div class="c">7<span>♠</span></div>
+    </div>
+    <h1>CheckGames</h1>
+    <p class="msg" id="msg">On prépare la table…</p>
+    <div class="bar"><i id="bar"></i></div>
+    <p class="small" id="hint">Le premier chargement peut prendre jusqu'à une minute.</p>
+    <button class="retry" id="retry">Réessayer</button>
+  </main>
+  <script>
+    'use strict';
+    // Adresse du serveur de jeu sur Render
+    var SERVER = 'https://checkgames.onrender.com';
+    var GIVE_UP_MS = 120000;
+    var MESSAGES = ['On prépare la table…', 'On mélange les cartes…', 'On distribue…', 'On cherche le joker…',
+      'On réveille les robots…', 'Encore un instant…', 'Presque prêt…'];
+
+    var start = Date.now(), done = false, msgI = 0;
+    var msg = document.getElementById('msg'), bar = document.getElementById('bar');
+    var hint = document.getElementById('hint'), retry = document.getElementById('retry');
+    var target = SERVER + '/' + location.search + location.hash;
+
+    var msgTimer = setInterval(function () {
+      msgI = Math.min(msgI + 1, MESSAGES.length - 1);
+      msg.textContent = MESSAGES[msgI];
+    }, 6000);
+    // Barre qui avance vite puis ralentit (le réveil prend 20 à 60 s)
+    var barTimer = setInterval(function () {
+      var t = (Date.now() - start) / 1000;
+      bar.style.width = Math.min(95, 100 * (1 - Math.exp(-t / 25))) + '%';
+    }, 500);
+
+    function go() {
+      done = true;
+      clearInterval(msgTimer); clearInterval(barTimer);
+      bar.style.width = '100%';
+      msg.textContent = "C'est parti !";
+      setTimeout(function () { location.replace(target); }, 250);
+    }
+
+    function ping() {
+      if (done) return;
+      if (Date.now() - start > GIVE_UP_MS) return fail();
+      var ctrl = window.AbortController ? new AbortController() : null;
+      var to = ctrl && setTimeout(function () { ctrl.abort(); }, 15000);
+      // Pendant le réveil, Render renvoie sa propre page (sans en-tête CORS) : fetch échoue et on réessaie.
+      fetch(SERVER + '/health?t=' + Date.now(), { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+        .then(function (r) { return r.ok ? r.text() : ''; })
+        .then(function (txt) { if (to) clearTimeout(to); if (txt.trim() === 'ok') go(); else setTimeout(ping, 2000); })
+        .catch(function () { if (to) clearTimeout(to); setTimeout(ping, 2000); });
+    }
+
+    function fail() {
+      clearInterval(msgTimer); clearInterval(barTimer);
+      msg.textContent = 'Le serveur ne répond pas.';
+      hint.textContent = 'Vérifie ta connexion internet puis réessaie.';
+      retry.classList.add('show');
+    }
+    retry.onclick = function () {
+      retry.classList.remove('show');
+      start = Date.now(); msgI = 0; msg.textContent = MESSAGES[0];
+      hint.textContent = "Le premier chargement peut prendre jusqu'à une minute.";
+      msgTimer = setInterval(function () { msgI = Math.min(msgI + 1, MESSAGES.length - 1); msg.textContent = MESSAGES[msgI]; }, 6000);
+      barTimer = setInterval(function () { var t = (Date.now() - start) / 1000; bar.style.width = Math.min(95, 100 * (1 - Math.exp(-t / 25))) + '%'; }, 500);
+      ping();
+    };
+
+    ping();
+  </script>
+</body>
+</html>
